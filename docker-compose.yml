@@ -1,0 +1,36 @@
+version: '3.8'
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: command-vault-nextjs
+    restart: unless-stopped
+    ports:
+      - "3001:3000"
+    environment:
+      - NODE_ENV=production
+      - MONGODB_URI=mongodb://mongo:27017/commandvault
+    depends_on:
+      - mongo
+    networks:
+      - command-vault-net
+
+  mongo:
+    image: mongo:7
+    container_name: command-vault-db
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo-data:/data/db
+    networks:
+      - command-vault-net
+
+networks:
+  command-vault-net:
+    driver: bridge
+
+volumes:
+  mongo-data:
