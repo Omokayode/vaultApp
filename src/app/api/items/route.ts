@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import connectDB from '@/lib/mongodb';
-import Command from '@/models/Command';
+import Item from '@/models/Item';
 
-// GET all commands with optional search and tag filters
+// GET all items with optional filters
 export async function GET(request: NextRequest) {
   try {
     await connectDB();
@@ -10,13 +10,16 @@ export async function GET(request: NextRequest) {
     const searchParams = request.nextUrl.searchParams;
     const search = searchParams.get('search');
     const tag = searchParams.get('tag');
+    const type = searchParams.get('type');
+    const favorite = searchParams.get('favorite');
 
     let query: any = {};
 
     if (search) {
       query.$or = [
         { title: { $regex: search, $options: 'i' } },
-        { command: { $regex: search, $options: 'i' } },
+        { content: { $regex: search, $options: 'i' } },
+        { description: { $regex: search, $options: 'i' } },
         { tags: { $regex: search, $options: 'i' } }
       ];
     }
@@ -25,35 +28,47 @@ export async function GET(request: NextRequest) {
       query.tags = tag;
     }
 
-    const commands = await Command.find(query).sort({ createdAt: -1 });
-    return NextResponse.json(commands);
+    if (type) {
+      query.type = type;
+    }
+
+    if (favorite === 'true') {
+      query.favorite = true;
+    }
+
+    const items = await Item.find(query).sort({ createdAt: -1 });
+    return NextResponse.json(items);
   } catch (error: any) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 }
 
-// POST create new command
+// POST create new item
 export async function POST(request: NextRequest) {
   try {
     await connectDB();
 
     const body = await request.json();
-    const { title, command, tags } = body;
+    const { type, title, content, description, tags, language, favorite } = body;
 
-    if (!title || !command) {
+    if (!title || !content) {
       return NextResponse.json(
-        { error: 'Title and command are required' },
+        { error: 'Title and content are required' },
         { status: 400 }
       );
     }
 
-    const newCommand = await Command.create({
+    const newItem = await Item.create({
+      type: type || 'command',
       title,
-      command,
+      content,
+      description,
       tags: tags || [],
+      language,
+      favorite: favorite || false,
     });
 
-    return NextResponse.json(newCommand, { status: 201 });
+    return NextResponse.json(newItem, { status: 201 });
   } catch (error: any) {
     return NextResponse.json({ error: error.message }, { status: 400 });
   }

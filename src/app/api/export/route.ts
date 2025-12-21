@@ -1,16 +1,16 @@
 import { NextResponse } from 'next/server';
 import connectDB from '@/lib/mongodb';
-import Command from '@/models/Command';
+import Item from '@/models/Item';
 
 export async function GET() {
   try {
     await connectDB();
-    const commands = await Command.find().sort({ createdAt: -1 });
+    const items = await Item.find().sort({ createdAt: -1 });
     
-    return new NextResponse(JSON.stringify(commands, null, 2), {
+    return new NextResponse(JSON.stringify(items, null, 2), {
       headers: {
         'Content-Type': 'application/json',
-        'Content-Disposition': 'attachment; filename=commands.json',
+        'Content-Disposition': 'attachment; filename=vault-export.json',
       },
     });
   } catch (error: any) {

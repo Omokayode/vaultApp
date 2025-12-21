@@ -1,26 +1,38 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import { Copy, Edit, Trash2, Plus, Download, Upload, Search } from 'lucide-react';
+import { Copy, Edit, Trash2, Plus, Download, Upload, Search, Terminal, Link2, FileCode, Star, ExternalLink } from 'lucide-react';
 
-interface Command {
+type ItemType = 'command' | 'link' | 'script';
+
+interface Item {
   _id: string;
+  type: ItemType;
   title: string;
-  command: string;
+  content: string;
+  description?: string;
   tags: string[];
+  language?: string;
+  favorite?: boolean;
 }
 
 export default function Home() {
-  const [commands, setCommands] = useState<Command[]>([]);
+  const [items, setItems] = useState<Item[]>([]);
   const [allTags, setAllTags] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [tagFilter, setTagFilter] = useState('');
+  const [typeFilter, setTypeFilter] = useState<ItemType | ''>('');
+  const [favoriteFilter, setFavoriteFilter] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [formData, setFormData] = useState({
+    type: 'command' as ItemType,
     title: '',
-    command: '',
+    content: '',
+    description: '',
     tags: '',
+    language: '',
+    favorite: false,
   });
   const [status, setStatus] = useState<{
     message: string;
@@ -32,20 +44,22 @@ export default function Home() {
     setTimeout(() => setStatus({ message: '', type: '' }), 3000);
   };
 
-  const fetchCommands = useCallback(async () => {
+  const fetchItems = useCallback(async () => {
     try {
       const params = new URLSearchParams();
       if (searchQuery) params.append('search', searchQuery);
       if (tagFilter) params.append('tag', tagFilter);
+      if (typeFilter) params.append('type', typeFilter);
+      if (favoriteFilter) params.append('favorite', 'true');
 
-      const res = await fetch(`/api/commands?${params}`);
-      if (!res.ok) throw new Error('Failed to fetch commands');
+      const res = await fetch(`/api/items?${params}`);
+      if (!res.ok) throw new Error('Failed to fetch items');
       const data = await res.json();
-      setCommands(data);
+      setItems(data);
     } catch (error: any) {
       showStatus(error.message, 'error');
     }
-  }, [searchQuery, tagFilter]);
+  }, [searchQuery, tagFilter, typeFilter, favoriteFilter]);
 
   const fetchTags = async () => {
     try {
@@ -59,8 +73,8 @@ export default function Home() {
   };
 
   useEffect(() => {
-    fetchCommands();
-  }, [fetchCommands]);
+    fetchItems();
+  }, [fetchItems]);
 
   useEffect(() => {
     fetchTags();
@@ -69,20 +83,24 @@ export default function Home() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!formData.command.trim()) {
-      showStatus('Command cannot be empty', 'error');
+    if (!formData.content.trim()) {
+      showStatus('Content cannot be empty', 'error');
       return;
     }
 
     const tags = formData.tags.split(',').map(t => t.trim()).filter(Boolean);
     const body = {
+      type: formData.type,
       title: formData.title.trim() || '(no title)',
-      command: formData.command.trim(),
+      content: formData.content.trim(),
+      description: formData.description.trim() || undefined,
       tags,
+      language: formData.language.trim() || undefined,
+      favorite: formData.favorite,
     };
 
     try {
-      const url = currentId ? `/api/commands/${currentId}` : '/api/commands';
+      const url = currentId ? `/api/items/${currentId}` : '/api/items';
       const method = currentId ? 'PUT' : 'POST';
 
       const res = await fetch(url, {
@@ -91,39 +109,58 @@ export default function Home() {
         body: JSON.stringify(body),
       });
 
-      if (!res.ok) throw new Error('Failed to save command');
+      if (!res.ok) throw new Error('Failed to save item');
 
-      showStatus(currentId ? 'Command updated' : 'Command added', 'success');
+      showStatus(currentId ? 'Item updated' : 'Item added', 'success');
       handleClear();
-      fetchCommands();
+      fetchItems();
       fetchTags();
     } catch (error: any) {
       showStatus(error.message, 'error');
     }
   };
 
-  const handleEdit = (cmd: Command) => {
+  const handleEdit = (item: Item) => {
     setIsEditing(true);
-    setCurrentId(cmd._id);
+    setCurrentId(item._id);
     setFormData({
-      title: cmd.title,
-      command: cmd.command,
-      tags: cmd.tags.join(', '),
+      type: item.type,
+      title: item.title,
+      content: item.content,
+      description: item.description || '',
+      tags: item.tags.join(', '),
+      language: item.language || '',
+      favorite: item.favorite || false,
     });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Delete this command?')) return;
+    if (!confirm('Delete this item?')) return;
 
     try {
-      const res = await fetch(`/api/commands/${id}`, { method: 'DELETE' });
-      if (!res.ok) throw new Error('Failed to delete command');
+      const res = await fetch(`/api/items/${id}`, { method: 'DELETE' });
+      if (!res.ok) throw new Error('Failed to delete item');
 
-      showStatus('Command deleted', 'success');
+      showStatus('Item deleted', 'success');
       if (currentId === id) handleClear();
-      fetchCommands();
+      fetchItems();
       fetchTags();
+    } catch (error: any) {
+      showStatus(error.message, 'error');
+    }
+  };
+
+  const toggleFavorite = async (item: Item) => {
+    try {
+      const res = await fetch(`/api/items/${item._id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...item, favorite: !item.favorite }),
+      });
+
+      if (!res.ok) throw new Error('Failed to update favorite');
+      fetchItems();
     } catch (error: any) {
       showStatus(error.message, 'error');
     }
@@ -132,7 +169,15 @@ export default function Home() {
   const handleClear = () => {
     setIsEditing(false);
     setCurrentId(null);
-    setFormData({ title: '', command: '', tags: '' });
+    setFormData({
+      type: 'command',
+      title: '',
+      content: '',
+      description: '',
+      tags: '',
+      language: '',
+      favorite: false,
+    });
   };
 
   const handleCopy = async (text: string) => {
@@ -150,6 +195,10 @@ export default function Home() {
     }
   };
 
+  const handleOpenLink = (url: string) => {
+    window.open(url, '_blank', 'noopener,noreferrer');
+  };
+
   const handleExport = async () => {
     try {
       const res = await fetch('/api/export');
@@ -159,11 +208,11 @@ export default function Home() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = 'commands.json';
+      a.download = 'vault-export.json';
       a.click();
       URL.revokeObjectURL(url);
       
-      showStatus('Commands exported', 'success');
+      showStatus('Items exported', 'success');
     } catch (error: any) {
       showStatus(error.message, 'error');
     }
@@ -191,7 +240,7 @@ export default function Home() {
       
       const result = await res.json();
       showStatus(result.message, 'success');
-      fetchCommands();
+      fetchItems();
       fetchTags();
     } catch (error: any) {
       showStatus('Import failed: ' + error.message, 'error');
@@ -200,15 +249,31 @@ export default function Home() {
     e.target.value = '';
   };
 
+  const getTypeIcon = (type: ItemType) => {
+    switch (type) {
+      case 'command': return <Terminal className="w-4 h-4" />;
+      case 'link': return <Link2 className="w-4 h-4" />;
+      case 'script': return <FileCode className="w-4 h-4" />;
+    }
+  };
+
+  const getTypeColor = (type: ItemType) => {
+    switch (type) {
+      case 'command': return 'text-blue-400';
+      case 'link': return 'text-green-400';
+      case 'script': return 'text-purple-400';
+    }
+  };
+
   return (
     <main className="min-h-screen bg-gradient-to-b from-slate-950 to-slate-900 text-gray-100 p-5">
-      <div className="max-w-6xl mx-auto bg-white/5 rounded-xl p-6">
+      <div className="max-w-7xl mx-auto bg-white/5 rounded-xl p-6">
         <header className="flex items-center justify-between mb-6 flex-wrap gap-4">
           <div>
             <h1 className="text-2xl font-bold">Command Vault</h1>
-            <p className="text-gray-400 text-sm">MongoDB-backed command storage</p>
+            <p className="text-gray-400 text-sm">Commands • Links • Scripts</p>
           </div>
-          <div className="text-sm text-gray-400">Next.js • TypeScript</div>
+          <div className="text-sm text-gray-400">Next.js • TypeScript • MongoDB</div>
         </header>
 
         {status.message && (
@@ -226,22 +291,43 @@ export default function Home() {
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
             <input
               type="search"
-              placeholder="Search commands..."
+              placeholder="Search..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full bg-slate-800 border border-slate-700 rounded-lg px-10 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
           </div>
           <select
+            value={typeFilter}
+            onChange={(e) => setTypeFilter(e.target.value as ItemType | '')}
+            className="bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+          >
+            <option value="">— all types —</option>
+            <option value="command">Commands</option>
+            <option value="link">Links</option>
+            <option value="script">Scripts</option>
+          </select>
+          <select
             value={tagFilter}
             onChange={(e) => setTagFilter(e.target.value)}
             className="bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
           >
-            <option value="">— filter by tag —</option>
+            <option value="">— all tags —</option>
             {allTags.map(tag => (
               <option key={tag} value={tag}>{tag}</option>
             ))}
           </select>
+          <button
+            onClick={() => setFavoriteFilter(!favoriteFilter)}
+            className={`px-3 py-2 rounded-lg text-sm flex items-center gap-2 transition-colors ${
+              favoriteFilter 
+                ? 'bg-yellow-500/20 text-yellow-300 border border-yellow-500/30' 
+                : 'bg-slate-800 border border-slate-700 text-gray-300'
+            }`}
+          >
+            <Star className={`w-4 h-4 ${favoriteFilter ? 'fill-yellow-300' : ''}`} />
+            Favorites
+          </button>
           <button
             onClick={() => handleClear()}
             className="bg-blue-500 hover:bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-semibold flex items-center gap-2 transition-colors"
@@ -268,26 +354,60 @@ export default function Home() {
           </label>
         </div>
 
-        <div className="grid lg:grid-cols-[1fr_400px] gap-4">
+        <div className="grid lg:grid-cols-[1fr_420px] gap-4">
           <div className="bg-white/5 rounded-lg p-4">
             <div className="flex justify-between items-center mb-4">
-              <strong>Commands</strong>
-              <span className="text-sm text-gray-400">{commands.length} commands</span>
+              <strong>Items</strong>
+              <span className="text-sm text-gray-400">{items.length} items</span>
             </div>
 
-            <div className="space-y-3 max-h-[60vh] overflow-y-auto pr-2">
-              {commands.map((cmd) => (
+            <div className="space-y-3 max-h-[70vh] overflow-y-auto pr-2">
+              {items.map((item) => (
                 <div
-                  key={cmd._id}
+                  key={item._id}
                   className="bg-slate-800/50 rounded-lg p-3 flex gap-3 hover:bg-slate-800/70 transition-colors"
                 >
                   <div className="flex-1 min-w-0">
-                    <div className="font-bold text-sm mb-2">{cmd.title}</div>
-                    <pre className="bg-slate-900/80 rounded-md p-2 text-xs overflow-x-auto whitespace-pre-wrap font-mono">
-                      {cmd.command}
-                    </pre>
+                    <div className="flex items-center gap-2 mb-2">
+                      <span className={getTypeColor(item.type)}>
+                        {getTypeIcon(item.type)}
+                      </span>
+                      <div className="font-bold text-sm flex-1">{item.title}</div>
+                      {item.favorite && (
+                        <Star className="w-4 h-4 text-yellow-400 fill-yellow-400" />
+                      )}
+                    </div>
+                    
+                    {item.description && (
+                      <div className="text-xs text-gray-400 mb-2">{item.description}</div>
+                    )}
+
+                    {item.type === 'link' ? (
+                      <div className="bg-slate-900/80 rounded-md p-2 text-xs flex items-center gap-2">
+                        <a 
+                          href={item.content}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-blue-400 hover:text-blue-300 underline flex-1 truncate"
+                        >
+                          {item.content}
+                        </a>
+                        <ExternalLink className="w-3 h-3 text-gray-400 flex-shrink-0" />
+                      </div>
+                    ) : (
+                      <pre className="bg-slate-900/80 rounded-md p-2 text-xs overflow-x-auto whitespace-pre-wrap font-mono">
+                        {item.content}
+                      </pre>
+                    )}
+
+                    {item.language && (
+                      <div className="mt-2 text-xs text-gray-500">
+                        Language: <span className="text-purple-400">{item.language}</span>
+                      </div>
+                    )}
+
                     <div className="mt-2 flex flex-wrap gap-2">
-                      {cmd.tags.map((tag) => (
+                      {item.tags.map((tag) => (
                         <span
                           key={tag}
                           className="text-xs text-blue-400 font-semibold"
@@ -298,24 +418,45 @@ export default function Home() {
                     </div>
                   </div>
                   <div className="flex flex-col gap-2">
+                    {item.type === 'link' ? (
+                      <button
+                        onClick={() => handleOpenLink(item.content)}
+                        className="p-2 bg-slate-700 hover:bg-slate-600 rounded-lg text-gray-300 hover:text-white transition-colors"
+                        title="Open link"
+                      >
+                        <ExternalLink className="w-4 h-4" />
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => handleCopy(item.content)}
+                        className="p-2 bg-slate-700 hover:bg-slate-600 rounded-lg text-gray-300 hover:text-white transition-colors"
+                        title="Copy"
+                      >
+                        <Copy className="w-4 h-4" />
+                      </button>
+                    )}
                     <button
-                      onClick={() => handleCopy(cmd.command)}
-                      className="p-2 bg-slate-700 hover:bg-slate-600 rounded-lg text-gray-300 hover:text-white transition-colors"
-                      title="Copy command"
+                      onClick={() => toggleFavorite(item)}
+                      className={`p-2 rounded-lg transition-colors ${
+                        item.favorite
+                          ? 'bg-yellow-500/20 text-yellow-300 hover:bg-yellow-500/30'
+                          : 'bg-slate-700 text-gray-300 hover:bg-slate-600'
+                      }`}
+                      title="Toggle favorite"
                     >
-                      <Copy className="w-4 h-4" />
+                      <Star className={`w-4 h-4 ${item.favorite ? 'fill-yellow-300' : ''}`} />
                     </button>
                     <button
-                      onClick={() => handleEdit(cmd)}
+                      onClick={() => handleEdit(item)}
                       className="p-2 bg-slate-700 hover:bg-slate-600 rounded-lg text-gray-300 hover:text-white transition-colors"
-                      title="Edit command"
+                      title="Edit"
                     >
                       <Edit className="w-4 h-4" />
                     </button>
                     <button
-                      onClick={() => handleDelete(cmd._id)}
+                      onClick={() => handleDelete(item._id)}
                       className="p-2 bg-red-900/50 hover:bg-red-900/70 rounded-lg text-red-400 hover:text-red-300 transition-colors"
-                      title="Delete command"
+                      title="Delete"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -327,10 +468,23 @@ export default function Home() {
 
           <div className="bg-white/5 rounded-lg p-4">
             <div className="mb-4 font-bold">
-              {isEditing ? 'Edit command' : 'Add command'}
+              {isEditing ? 'Edit item' : 'Add item'}
             </div>
 
             <form onSubmit={handleSubmit} className="space-y-4">
+              <div>
+                <label className="text-sm text-gray-400 block mb-1">Type</label>
+                <select
+                  value={formData.type}
+                  onChange={(e) => setFormData({ ...formData, type: e.target.value as ItemType })}
+                  className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                  <option value="command">Command</option>
+                  <option value="link">Link</option>
+                  <option value="script">Script</option>
+                </select>
+              </div>
+
               <div>
                 <label className="text-sm text-gray-400 block mb-1">Title</label>
                 <input
@@ -338,6 +492,17 @@ export default function Home() {
                   placeholder="Short title"
                   value={formData.title}
                   onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+                  className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+
+              <div>
+                <label className="text-sm text-gray-400 block mb-1">Description (optional)</label>
+                <input
+                  type="text"
+                  placeholder="Brief description"
+                  value={formData.description}
+                  onChange={(e) => setFormData({ ...formData, description: e.target.value })}
                   className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>
@@ -353,15 +518,49 @@ export default function Home() {
                 />
               </div>
 
+              {formData.type === 'script' && (
+                <div>
+                  <label className="text-sm text-gray-400 block mb-1">Language (optional)</label>
+                  <input
+                    type="text"
+                    placeholder="bash, python, javascript..."
+                    value={formData.language}
+                    onChange={(e) => setFormData({ ...formData, language: e.target.value })}
+                    className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+              )}
+
               <div>
-                <label className="text-sm text-gray-400 block mb-1">Command</label>
+                <label className="text-sm text-gray-400 block mb-1">
+                  {formData.type === 'link' ? 'URL' : 'Content'}
+                </label>
                 <textarea
-                  rows={8}
-                  placeholder="Full shell command"
-                  value={formData.command}
-                  onChange={(e) => setFormData({ ...formData, command: e.target.value })}
+                  rows={formData.type === 'link' ? 2 : 8}
+                  placeholder={
+                    formData.type === 'link' 
+                      ? 'https://example.com' 
+                      : formData.type === 'script'
+                      ? 'Full script code'
+                      : 'Full shell command'
+                  }
+                  value={formData.content}
+                  onChange={(e) => setFormData({ ...formData, content: e.target.value })}
                   className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
+              </div>
+
+              <div className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  id="favorite"
+                  checked={formData.favorite}
+                  onChange={(e) => setFormData({ ...formData, favorite: e.target.checked })}
+                  className="w-4 h-4 rounded bg-slate-800 border-slate-700"
+                />
+                <label htmlFor="favorite" className="text-sm text-gray-400 cursor-pointer">
+                  Mark as favorite
+                </label>
               </div>
 
               <div className="flex gap-2">
@@ -390,4 +589,3 @@ export default function Home() {
     </main>
   );
 }
-
