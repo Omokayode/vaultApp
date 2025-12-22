@@ -5,6 +5,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+    image: vault-app:latest
     container_name: vault-app
     restart: unless-stopped
     ports:
@@ -15,7 +16,7 @@ services:
     depends_on:
       - mongo
     networks:
-      - vault-net
+      - asgard
 
   mongo:
     image: mongo:7
@@ -24,13 +25,13 @@ services:
     ports:
       - "27017:27017"
     volumes:
-      - mongo-data:/data/db
+      - vault-mongo-data:/data/db
     networks:
-      - vault-net
+      - asgard
 
 networks:
-  vault-net:
-    driver: bridge
+  asgard:
+    external: true
 
 volumes:
-  mongo-data:
+  vault-mongo-data:
