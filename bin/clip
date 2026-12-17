@@ -13,9 +13,13 @@ URL=${CLIP_URL:-https://vaultapp.oracle.bundlelab.net}
 AUTH=${CLIP_AUTH_FILE:-$HOME/.config/clip/auth}
 SRC=$(hostname -s 2>/dev/null || hostname)
 
+[[ ${1:-} == -h || ${1:-} == --help ]] && { sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 0; }
 [[ -r $AUTH ]] || { echo "clip: put 'user:password' in $AUTH (chmod 600)" >&2; exit 1; }
-# curl reads the login from a config file on stdin-free fd so it never shows up in `ps`
-cfg() { printf 'user = "%s"\n' "$(head -n1 "$AUTH")"; }
+LOGIN=$(head -n1 "$AUTH" | tr -d '\r')
+[[ $LOGIN == ?*:?* ]] || { echo "clip: $AUTH must hold 'user:password' on one line (no ':' found)" >&2; exit 1; }
+# The login goes to curl as a config file (never on the command line, so it can't show up in `ps`).
+# Backslashes and double quotes are escaped for curl's config syntax.
+cfg() { local l=${LOGIN//\\/\\\\}; l=${l//\"/\\\"}; printf 'user = "%s"\n' "$l"; }
 api() { curl -fsS --max-time 20 -K <(cfg) "$@"; }
 
 sys_copy() {   # stdin → system clipboard
