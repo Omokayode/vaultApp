@@ -369,8 +369,8 @@ export default function Home() {
   };
 
   return (
-    <main className="min-h-screen bg-gradient-to-b from-slate-950 to-slate-900 text-gray-100 p-5">
-      <div className="max-w-7xl mx-auto bg-white/5 rounded-xl p-6">
+    <main className="min-h-screen bg-gradient-to-b from-slate-950 to-slate-900 text-gray-100 p-2 sm:p-5 overflow-x-hidden">
+      <div className="max-w-7xl mx-auto bg-white/5 rounded-xl p-3 sm:p-6 min-w-0">
         <header className="flex items-center justify-between mb-6 flex-wrap gap-4">
           <div>
             <h1 className="text-2xl font-bold">Vault</h1>
@@ -390,7 +390,7 @@ export default function Home() {
         )}
 
         <section className="bg-white/5 rounded-lg p-4 mb-6">
-          <div className="flex items-center justify-between mb-3">
+          <div className="flex items-center justify-between flex-wrap gap-x-4 gap-y-1 mb-3">
             <strong className="flex items-center gap-2"><Clipboard className="w-4 h-4" /> Clipboard</strong>
             <span className="text-xs text-gray-400">clips disappear after 7 days — save the ones to keep</span>
           </div>
@@ -434,7 +434,7 @@ export default function Home() {
         </section>
 
         <div className="flex flex-wrap gap-2 mb-6">
-          <div className="relative flex-1 min-w-[200px]">
+          <div className="relative flex-1 basis-full sm:basis-auto min-w-0 sm:min-w-[200px]">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
             <input
               ref={searchRef}
@@ -502,8 +502,8 @@ export default function Home() {
           </label>
         </div>
 
-        <div className="grid lg:grid-cols-[1fr_420px] gap-4">
-          <div className="bg-white/5 rounded-lg p-4">
+        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_380px] gap-4 items-start">
+          <div className="bg-white/5 rounded-lg p-4 min-w-0">
             <div className="flex justify-between items-center mb-4">
               <strong>Items</strong>
               <span className="text-sm text-gray-400">{items.length} items</span>
@@ -536,14 +536,14 @@ export default function Home() {
                           href={item.content}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="text-blue-400 hover:text-blue-300 underline flex-1 truncate"
+                          className="text-blue-400 hover:text-blue-300 underline flex-1 min-w-0 truncate"
                         >
                           {item.content}
                         </a>
                         <ExternalLink className="w-3 h-3 text-gray-400 flex-shrink-0" />
                       </div>
                     ) : (
-                      <pre className="bg-slate-900/80 rounded-md p-2 text-xs overflow-x-auto whitespace-pre-wrap font-mono">
+                      <pre className="bg-slate-900/80 rounded-md p-2 text-xs overflow-x-auto whitespace-pre-wrap break-words font-mono">
                         {item.content}
                       </pre>
                     )}
@@ -565,7 +565,7 @@ export default function Home() {
                       ))}
                     </div>
                   </div>
-                  <div className="flex flex-col gap-2">
+                  <div className="grid grid-cols-2 gap-1.5 self-start">
                     {item.type === 'link' ? (
                       <button
                         onClick={() => handleOpenLink(item.content)}
@@ -614,7 +614,7 @@ export default function Home() {
             </div>
           </div>
 
-          <div className="bg-white/5 rounded-lg p-4">
+          <div className="bg-white/5 rounded-lg p-4 min-w-0 lg:sticky lg:top-4">
             <div className="mb-4 font-bold">
               {isEditing ? 'Edit item' : 'Add item'}
             </div>
