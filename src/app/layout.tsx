@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Command Vault",
-  description: "MongoDB-backed command storage for your shell commands",
+  title: "Vault",
+  description: "Clipboard across machines, plus saved commands, links and scripts",
 };
 
 export default function RootLayout({

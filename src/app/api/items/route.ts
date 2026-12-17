@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import connectDB from '@/lib/mongodb';
 import Item from '@/models/Item';
+import { escapeRegex, fail } from '@/lib/http';
 
 // GET all items with optional filters
 export async function GET(request: NextRequest) {
@@ -16,11 +17,12 @@ export async function GET(request: NextRequest) {
     let query: any = {};
 
     if (search) {
+      const rx = escapeRegex(search.slice(0, 200));
       query.$or = [
-        { title: { $regex: search, $options: 'i' } },
-        { content: { $regex: search, $options: 'i' } },
-        { description: { $regex: search, $options: 'i' } },
-        { tags: { $regex: search, $options: 'i' } }
+        { title: { $regex: rx, $options: 'i' } },
+        { content: { $regex: rx, $options: 'i' } },
+        { description: { $regex: rx, $options: 'i' } },
+        { tags: { $regex: rx, $options: 'i' } }
       ];
     }
 
@@ -38,8 +40,8 @@ export async function GET(request: NextRequest) {
 
     const items = await Item.find(query).sort({ createdAt: -1 });
     return NextResponse.json(items);
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+  } catch (error) {
+    return fail('items GET', error);
   }
 }
 
@@ -69,7 +71,7 @@ export async function POST(request: NextRequest) {
     });
 
     return NextResponse.json(newItem, { status: 201 });
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message }, { status: 400 });
+  } catch (error) {
+    return fail('items POST', error, 400, 'Could not save item');
   }
 }

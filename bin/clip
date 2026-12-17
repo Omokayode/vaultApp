@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# clip — shared clipboard through the Vault app (vaultapp.oracle.bundlelab.net). Works on macOS, Linux, WSL.
+#   echo hello | clip       send what comes in on stdin
+#   clip < file.txt         send a file's text
+#   clip                    print the latest clip            (clip | pbcopy, clip > file)
+#   clip -c                 send this machine's clipboard    (pbpaste / wl-paste / xclip / powershell)
+#   clip -p                 put the latest clip on this machine's clipboard
+#   clip -l [N]             list the last N clips (default 10)
+# Login: one line "user:password" in ~/.config/clip/auth (chmod 600). Never passed on the command line.
+# Server: CLIP_URL (default https://vaultapp.oracle.bundlelab.net).
+set -euo pipefail
+URL=${CLIP_URL:-https://vaultapp.oracle.bundlelab.net}
+AUTH=${CLIP_AUTH_FILE:-$HOME/.config/clip/auth}
+SRC=$(hostname -s 2>/dev/null || hostname)
+
+[[ -r $AUTH ]] || { echo "clip: put 'user:password' in $AUTH (chmod 600)" >&2; exit 1; }
+# curl reads the login from a config file on stdin-free fd so it never shows up in `ps`
+cfg() { printf 'user = "%s"\n' "$(head -n1 "$AUTH")"; }
+api() { curl -fsS --max-time 20 -K <(cfg) "$@"; }
+
+sys_copy() {   # stdin → system clipboard
+  if command -v pbcopy >/dev/null; then pbcopy
+  elif [[ -n ${WAYLAND_DISPLAY:-} ]] && command -v wl-copy >/dev/null; then wl-copy
+  elif command -v xclip >/dev/null; then xclip -selection clipboard
+  elif command -v clip.exe >/dev/null; then clip.exe
+  else echo "clip: no clipboard tool (pbcopy, wl-copy, xclip, clip.exe)" >&2; return 1; fi
+}
+sys_paste() {  # system clipboard → stdout
+  if command -v pbpaste >/dev/null; then pbpaste
+  elif [[ -n ${WAYLAND_DISPLAY:-} ]] && command -v wl-paste >/dev/null; then wl-paste
+  elif command -v xclip >/dev/null; then xclip -selection clipboard -o
+  elif command -v powershell.exe >/dev/null; then powershell.exe -NoProfile -Command Get-Clipboard | tr -d '\r'
+  else echo "clip: no clipboard tool (pbpaste, wl-paste, xclip, powershell.exe)" >&2; return 1; fi
+}
+send() {
+  api -X POST -H "Content-Type: text/plain; charset=utf-8" -H "X-Clip-Source: $SRC" --data-binary @- "$URL/api/clip" >/dev/null
+  echo "clip: sent" >&2
+}
+
+case ${1:-} in
+  -c) sys_paste | send ;;
+  -p) api "$URL/api/clip" | sys_copy; echo "clip: latest clip is on the clipboard" >&2 ;;
+  -l) api "$URL/api/clip?list=${2:-10}" | python3 -c '
+import json, sys
+for c in json.load(sys.stdin):
+    text = c["content"].strip()
+    first = text.splitlines()[0] if text else ""
+    when = c["createdAt"][:16].replace("T", " ")
+    src = c.get("source") or "web"
+    print("%s  %-14s %s" % (when, src, first[:80]))' ;;
+  -h|--help) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//' ;;
+  "") if [[ -t 0 ]]; then api "$URL/api/clip"; else send; fi ;;
+  *) echo "clip: unknown option $1 (clip -h)" >&2; exit 2 ;;
+esac

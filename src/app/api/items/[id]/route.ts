@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import connectDB from '@/lib/mongodb';
+import mongoose from 'mongoose';
 import Item from '@/models/Item';
+import { fail } from '@/lib/http';
+
+const notFound = () => NextResponse.json({ error: 'Item not found' }, { status: 404 });
 
 // GET single item
 export async function GET(
@@ -10,6 +14,7 @@ export async function GET(
   try {
     await connectDB();
     const { id } = await params;
+    if (!mongoose.isValidObjectId(id)) return notFound();
     const item = await Item.findById(id);
 
     if (!item) {
@@ -20,8 +25,8 @@ export async function GET(
     }
 
     return NextResponse.json(item);
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+  } catch (error) {
+    return fail('item GET', error);
   }
 }
 
@@ -33,6 +38,7 @@ export async function PUT(
   try {
     await connectDB();
     const { id } = await params;
+    if (!mongoose.isValidObjectId(id)) return notFound();
     const body = await request.json();
     const { type, title, content, description, tags, language, favorite } = body;
 
@@ -50,8 +56,8 @@ export async function PUT(
     }
 
     return NextResponse.json(updated);
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message }, { status: 400 });
+  } catch (error) {
+    return fail('item PUT', error, 400, 'Could not save item');
   }
 }
 
@@ -63,6 +69,7 @@ export async function DELETE(
   try {
     await connectDB();
     const { id } = await params;
+    if (!mongoose.isValidObjectId(id)) return notFound();
     const deleted = await Item.findByIdAndDelete(id);
 
     if (!deleted) {
@@ -73,7 +80,7 @@ export async function DELETE(
     }
 
     return NextResponse.json({ message: 'Item deleted' });
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+  } catch (error) {
+    return fail('item DELETE', error);
   }
 }

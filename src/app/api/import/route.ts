@@ -1,11 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
 import connectDB from '@/lib/mongodb';
 import Item from '@/models/Item';
+import { fail } from '@/lib/http';
+
+const MAX_BYTES = 5_000_000;
+const MAX_ITEMS = 2000;
 
 export async function POST(request: NextRequest) {
   try {
-    await connectDB();
-    const data = await request.json();
+    const raw = await request.text();
+    if (Buffer.byteLength(raw) > MAX_BYTES) {
+      return NextResponse.json({ error: 'File too large (max 5 MB)' }, { status: 413 });
+    }
+    const data = JSON.parse(raw);
 
     if (!Array.isArray(data)) {
       return NextResponse.json(
@@ -13,6 +20,10 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
+    if (data.length > MAX_ITEMS) {
+      return NextResponse.json({ error: `Too many items (max ${MAX_ITEMS})` }, { status: 413 });
+    }
+    await connectDB();
 
     // Auto-convert old commands to new format
     const items = data.map(item => ({
@@ -30,7 +41,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ 
       message: `Imported ${inserted.length} items` 
     });
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message }, { status: 400 });
+  } catch (error) {
+    return fail('import', error, 400, 'Import failed (check the file is a vault export)');
   }
 }

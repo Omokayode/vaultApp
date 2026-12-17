@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   app:
     build:
@@ -8,8 +6,7 @@ services:
     image: vault-app:latest
     container_name: vault-app
     restart: unless-stopped
-    ports:
-      - "3000:3000"
+    # No published ports: NPM reaches vault-app:3000 over the asgard network (and adds the login).
     environment:
       - NODE_ENV=production
       - MONGODB_URI=mongodb://mongo:27017/commandvault
@@ -22,8 +19,7 @@ services:
     image: mongo:7
     container_name: vault-db
     restart: unless-stopped
-    ports:
-      - "27017:27017"
+    # No published ports: MongoDB has no password, so it must only be reachable inside asgard.
     volumes:
       - vault-mongo-data:/data/db
     networks:

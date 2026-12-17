@@ -1,9 +1,27 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
-import { Copy, Edit, Trash2, Plus, Download, Upload, Search, Terminal, Link2, FileCode, Star, ExternalLink } from 'lucide-react';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { Copy, Edit, Trash2, Plus, Download, Upload, Search, Terminal, Link2, FileCode, Star, ExternalLink, Clipboard, Send, Save, X } from 'lucide-react';
 
 type ItemType = 'command' | 'link' | 'script';
+
+interface Clip {
+  _id: string;
+  content: string;
+  source?: string;
+  createdAt: string;
+  expiresAt: string;
+}
+
+const isSafeUrl = (url: string) => /^https?:\/\//i.test(url.trim());
+
+const ago = (iso: string) => {
+  const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
+  if (s < 60) return 'just now';
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+  return `${Math.floor(s / 86400)} d ago`;
+};
 
 interface Item {
   _id: string;
@@ -42,6 +60,90 @@ export default function Home() {
   const showStatus = (message: string, type: 'success' | 'error') => {
     setStatus({ message, type });
     setTimeout(() => setStatus({ message: '', type: '' }), 3000);
+  };
+
+  // ---- Clipboard (shared across machines; clips expire after 7 days unless saved to the vault)
+  const [clips, setClips] = useState<Clip[]>([]);
+  const [clipText, setClipText] = useState('');
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  const fetchClips = useCallback(async () => {
+    try {
+      const res = await fetch('/api/clip?list=20', { cache: 'no-store' });
+      if (res.ok) setClips(await res.json());
+    } catch { /* offline: keep the last list */ }
+  }, []);
+
+  useEffect(() => {
+    fetchClips();
+    const t = setInterval(fetchClips, 10000);
+    const onFocus = () => fetchClips();
+    window.addEventListener('focus', onFocus);
+    return () => { clearInterval(t); window.removeEventListener('focus', onFocus); };
+  }, [fetchClips]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement;
+      if (e.key === '/' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)) {
+        e.preventDefault();
+        searchRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const sendClip = async (text: string) => {
+    if (!text.trim()) return showStatus('Nothing to send', 'error');
+    try {
+      const res = await fetch('/api/clip', {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain; charset=utf-8', 'X-Clip-Source': 'web' },
+        body: text,
+      });
+      if (!res.ok) throw new Error((await res.json()).error || 'Could not send clip');
+      setClipText('');
+      showStatus('Clip sent', 'success');
+      fetchClips();
+    } catch (error: any) {
+      showStatus(error.message, 'error');
+    }
+  };
+
+  const pasteAndSend = async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      await sendClip(text);
+    } catch {
+      showStatus('This browser blocked clipboard reading — paste into the box instead', 'error');
+    }
+  };
+
+  const deleteClip = async (id: string) => {
+    try {
+      const res = await fetch(`/api/clip/${id}`, { method: 'DELETE' });
+      if (!res.ok) throw new Error('Could not delete clip');
+      fetchClips();
+    } catch (error: any) {
+      showStatus(error.message, 'error');
+    }
+  };
+
+  const saveClipToVault = (clip: Clip) => {
+    const firstLine = clip.content.trim().split('\n')[0].slice(0, 60);
+    setIsEditing(false);
+    setCurrentId(null);
+    setFormData({
+      type: isSafeUrl(clip.content) && !clip.content.trim().includes('\n') ? 'link' : 'command',
+      title: firstLine,
+      content: clip.content,
+      description: '',
+      tags: '',
+      language: '',
+      favorite: false,
+    });
+    showStatus('Check the form on the right, then Save', 'success');
   };
 
   const fetchItems = useCallback(async () => {
@@ -196,6 +298,7 @@ export default function Home() {
   };
 
   const handleOpenLink = (url: string) => {
+    if (!isSafeUrl(url)) return showStatus('Only http(s) links can be opened', 'error');
     window.open(url, '_blank', 'noopener,noreferrer');
   };
 
@@ -270,10 +373,10 @@ export default function Home() {
       <div className="max-w-7xl mx-auto bg-white/5 rounded-xl p-6">
         <header className="flex items-center justify-between mb-6 flex-wrap gap-4">
           <div>
-            <h1 className="text-2xl font-bold">Command Vault</h1>
-            <p className="text-gray-400 text-sm">Commands • Links • Scripts</p>
+            <h1 className="text-2xl font-bold">Vault</h1>
+            <p className="text-gray-400 text-sm">Clipboard across machines • Commands • Links • Scripts</p>
           </div>
-          <div className="text-sm text-gray-400">Next.js • TypeScript • MongoDB</div>
+          <div className="text-sm text-gray-400">Terminal: <code className="bg-slate-800 px-1 rounded">echo hi | clip</code> · <code className="bg-slate-800 px-1 rounded">clip</code></div>
         </header>
 
         {status.message && (
@@ -286,12 +389,57 @@ export default function Home() {
           </div>
         )}
 
+        <section className="bg-white/5 rounded-lg p-4 mb-6">
+          <div className="flex items-center justify-between mb-3">
+            <strong className="flex items-center gap-2"><Clipboard className="w-4 h-4" /> Clipboard</strong>
+            <span className="text-xs text-gray-400">clips disappear after 7 days — save the ones to keep</span>
+          </div>
+          <div className="flex flex-col sm:flex-row gap-2 mb-3">
+            <textarea
+              rows={2}
+              placeholder="Paste text here, then Send (Ctrl/Cmd+Enter)"
+              value={clipText}
+              onChange={(e) => setClipText(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); sendClip(clipText); } }}
+              className="flex-1 bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+            <div className="flex sm:flex-col gap-2">
+              <button onClick={() => sendClip(clipText)}
+                className="flex-1 bg-blue-500 hover:bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-semibold flex items-center justify-center gap-2">
+                <Send className="w-4 h-4" /> Send
+              </button>
+              <button onClick={pasteAndSend}
+                className="flex-1 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-gray-300 px-4 py-2 rounded-lg text-sm flex items-center justify-center gap-2"
+                title="Read this device's clipboard and send it">
+                <Clipboard className="w-4 h-4" /> Paste &amp; send
+              </button>
+            </div>
+          </div>
+          {clips.length > 0 && (
+            <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+              {clips.map((clip, i) => (
+                <div key={clip._id} className={`rounded-lg p-2 flex gap-2 items-start ${i === 0 ? 'bg-blue-500/10 border border-blue-500/30' : 'bg-slate-800/50'}`}>
+                  <pre className="flex-1 min-w-0 text-xs font-mono whitespace-pre-wrap break-all max-h-24 overflow-hidden">{clip.content}</pre>
+                  <span className="text-[11px] text-gray-400 whitespace-nowrap pt-1">{clip.source || 'web'} · {ago(clip.createdAt)}</span>
+                  <button onClick={() => handleCopy(clip.content)} title="Copy"
+                    className="p-1.5 bg-slate-700 hover:bg-slate-600 rounded-md text-gray-200"><Copy className="w-4 h-4" /></button>
+                  <button onClick={() => saveClipToVault(clip)} title="Save to vault"
+                    className="p-1.5 bg-slate-700 hover:bg-slate-600 rounded-md text-gray-200"><Save className="w-4 h-4" /></button>
+                  <button onClick={() => deleteClip(clip._id)} title="Delete clip"
+                    className="p-1.5 bg-red-900/50 hover:bg-red-900/70 rounded-md text-red-300"><X className="w-4 h-4" /></button>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
         <div className="flex flex-wrap gap-2 mb-6">
           <div className="relative flex-1 min-w-[200px]">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
             <input
+              ref={searchRef}
               type="search"
-              placeholder="Search..."
+              placeholder="Search…  ( / )"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full bg-slate-800 border border-slate-700 rounded-lg px-10 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
@@ -382,7 +530,7 @@ export default function Home() {
                       <div className="text-xs text-gray-400 mb-2">{item.description}</div>
                     )}
 
-                    {item.type === 'link' ? (
+                    {item.type === 'link' && isSafeUrl(item.content) ? (
                       <div className="bg-slate-900/80 rounded-md p-2 text-xs flex items-center gap-2">
                         <a 
                           href={item.content}
@@ -583,7 +731,7 @@ export default function Home() {
         </div>
 
         <footer className="mt-6 text-sm text-gray-400 text-center">
-          Shortcuts: <kbd className="bg-slate-800 px-2 py-1 rounded">Ctrl/Cmd+F</kbd> focus search
+          Shortcuts: <kbd className="bg-slate-800 px-2 py-1 rounded">/</kbd> search · <kbd className="bg-slate-800 px-2 py-1 rounded">Ctrl/Cmd+Enter</kbd> send clip
         </footer>
       </div>
     </main>

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import connectDB from '@/lib/mongodb';
 import Item from '@/models/Item';
+import { fail } from '@/lib/http';
 
 export async function GET() {
   try {
@@ -13,7 +14,7 @@ export async function GET() {
         'Content-Disposition': 'attachment; filename=vault-export.json',
       },
     });
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+  } catch (error) {
+    return fail('export', error);
   }
 }
